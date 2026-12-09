@@ -1,0 +1,266 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id            String            @id
+  name          String
+  email         String
+  emailVerified Boolean           @default(false)
+  image         String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  ideaProjects  IdeaProject[]
+  gamification  UserGamification?
+  achievements  UserAchievement[]
+  projectLikes    ProjectLike[]
+  projectComments ProjectComment[]
+  notifications Notification[]
+  projectImages ProjectImage[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model UserGamification {
+  id     String @id @default(cuid())
+  userId String @unique
+
+  totalXp   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievements UserAchievement[]
+  rewards      AchievementReward[]
+
+  @@map("user_gamification")
+}
+
+model UserAchievement {
+  id            String @id @default(cuid())
+  userId        String
+  achievementId String
+
+  currentLevel Int       @default(0)
+  progress     Int       @default(0)
+  unlockedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userGamification   UserGamification? @relation(fields: [userGamificationId], references: [id])
+  userGamificationId String?
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@map("user_achievement")
+}
+
+model AchievementReward {
+  id                 String   @id @default(cuid())
+  userGamificationId String
+  achievementId      String
+  tierLevel          Int
+  xpReward           Int
+  awardedAt          DateTime @default(now())
+
+  gamification UserGamification @relation(fields: [userGamificationId], references: [id], onDelete: Cascade)
+
+  @@unique([userGamificationId, achievementId, tierLevel])
+  @@index([userGamificationId])
+  @@map("achievement_reward")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model IdeaProject {
+  id     String @id
+  userId String
+
+  title       String
+  description String
+  category    String   @default("")
+  tags        String[] @default([])
+
+  answers           Json @default("{}")
+  additionalAnswers Json @default("{}")
+
+  selectedVersion     String  @default("original")
+  currentStep         Int     @default(0)
+  improvedVersion     Json?
+  improvedVersionHash String?
+
+  status                  String    @default("draft")
+  publishedAt             DateTime?
+  publicationContent      String[]  @default([])
+  publicationSections     Json      @default("[]")
+  publicationVersionTitle String?
+  publicationImages       String[]  @default([])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user                    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analysis                IdeaAnalysis?
+  additionalQuestions     Json          @default("[]")
+  additionalQuestionsHash String?
+  likes    ProjectLike[]
+  comments ProjectComment[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("idea_project")
+}
+
+model IdeaAnalysis {
+  id        String @id @default(cuid())
+  projectId String @unique
+
+  totalScore Int
+  maxScore   Int @default(100)
+
+  criteria        Json
+  strengths       Json
+  weaknesses      Json
+  recommendations Json
+
+  sourceHash String
+  model      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project IdeaProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("idea_analysis")
+}
+
+model ProjectLike {
+  id        String   @id @default(cuid())
+  userId    String
+  projectId String
+  createdAt DateTime @default(now())
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project IdeaProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([projectId])
+  @@map("project_like")
+}
+
+model ProjectComment {
+  id        String   @id @default(cuid())
+  userId    String
+  projectId String
+  text      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project IdeaProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@index([userId])
+  @@map("project_comment")
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String
+  title       String
+  description String
+  href        String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notification")
+}
+
+model ProjectImage {
+  id        String   @id @default(cuid())
+  userId    String
+  publicId  String   @unique
+  url       String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("project_image")
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limit")
+}
